@@ -258,6 +258,20 @@ func cmdScan(args []string) {
 	rowPrefix := fs.String("row-prefix", "", "filter by row prefix")
 	limit := fs.Int("limit", 0, "max cells to return (0 = unlimited)")
 	format := fs.String("format", "json", "output format: json | parquet")
+	var authorizations [][]byte
+	fs.Func("authorizations", "comma-separated visibility labels (empty value enables public-only filtering; omission uses local system context)", func(value string) error {
+		authorizations = make([][]byte, 0)
+		if value == "" {
+			return nil
+		}
+		for _, label := range strings.Split(value, ",") {
+			if label == "" {
+				return fmt.Errorf("authorization labels cannot be empty")
+			}
+			authorizations = append(authorizations, []byte(label))
+		}
+		return nil
+	})
 	fs.Parse(args)
 
 	if *tableName == "" {
@@ -289,7 +303,11 @@ func cmdScan(args []string) {
 		}
 	}
 
-	sc, err := eng.Scan(*tableName, r, engine.ScanOptions{})
+	opts := engine.ScanOptions{Authorizations: authorizations}
+	if authorizations != nil {
+		opts.Stack = []iterrt.IterSpec{{Name: iterrt.IterVisibility}}
+	}
+	sc, err := eng.Scan(*tableName, r, opts)
 	if err != nil {
 		die("scan: %v", err)
 	}
